@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { AuthProvider } from './context/AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
+import Placeholder from './components/Placeholder'
 import AppLayout from './layouts/AppLayout'
 
 import Login from './pages/Login'
@@ -14,27 +14,26 @@ import Profile from './pages/Profile'
 
 export default function App() {
   return (
-    <AuthProvider>
-      <Routes>
-        {/* Public authentication route */}
-        <Route path="/login" element={<Login />} />
+    <Routes>
+      <Route path="/login" element={<Login />} />
 
-        {/* Authenticated routes with App Shell & Navigation */}
-        <Route element={<ProtectedRoute />}>
-          <Route element={<AppLayout />}>
-            <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/animals/new" element={<AnimalLookup />} />
-            <Route path="/evaluations" element={<EvaluationHistory />} />
-            <Route path="/evaluations/capture" element={<CaptureScreen />} />
-            <Route path="/evaluations/:id/adjust" element={<LandmarkAdjustment />} />
-            <Route path="/evaluations/:id/review" element={<EvaluationReview />} />
-            <Route path="/profile" element={<Profile />} />
-          </Route>
+      <Route element={<ProtectedRoute />}>
+        <Route element={<AppLayout />}>
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/animals/new" element={<AnimalLookup />} />
+          <Route path="/evaluations" element={<EvaluationHistory />} />
+          <Route path="/evaluations/capture" element={<CaptureScreen />} />
+          <Route
+            path="/evaluations/preview"
+            element={<Placeholder title="Photo Preview" />}
+          />
+          <Route path="/evaluations/:id/adjust" element={<LandmarkAdjustment />} />
+          <Route path="/evaluations/:id/review" element={<EvaluationReview />} />
+          <Route path="/profile" element={<Profile />} />
         </Route>
+      </Route>
 
-        {/* Catch-all redirect */}
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
-      </Routes>
-    </AuthProvider>
+      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+    </Routes>
   )
 }
