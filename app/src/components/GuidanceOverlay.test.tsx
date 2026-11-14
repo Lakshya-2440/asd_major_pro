@@ -1,48 +1,52 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import GuidanceOverlay from './GuidanceOverlay'
 
 describe('GuidanceOverlay', () => {
-  it('displays level and ready indicator when phone is level', () => {
+  it('displays the ready indicator when the phone is level', () => {
     render(
       <GuidanceOverlay
+        tilt={1}
+        pitch={1}
         isLevel={true}
-        pitchError={1}
-        rollError={1}
         overrideLevel={false}
         onToggleOverride={vi.fn()}
       />,
     )
+
     expect(screen.getByText('Camera Level & Ready')).toBeInTheDocument()
   })
 
-  it('displays tilt warning when phone is not level', () => {
+  it('displays a tilt warning when the phone is not level', () => {
     render(
       <GuidanceOverlay
+        tilt={12}
+        pitch={12}
         isLevel={false}
-        pitchError={12}
-        rollError={8}
         overrideLevel={false}
         onToggleOverride={vi.fn()}
       />,
     )
-    expect(screen.getByText('Tilt camera perpendicular to ground')).toBeInTheDocument()
+
+    expect(
+      screen.getByText('Tilt camera perpendicular to ground'),
+    ).toBeInTheDocument()
   })
 
-  it('allows toggling sensor override', () => {
+  it('allows toggling the level-check override', () => {
     const handleToggle = vi.fn()
+
     render(
       <GuidanceOverlay
+        tilt={15}
+        pitch={15}
         isLevel={false}
-        pitchError={15}
-        rollError={10}
         overrideLevel={false}
         onToggleOverride={handleToggle}
       />,
     )
 
-    const bypassBtn = screen.getByRole('button', { name: /Bypass Level Check/i })
-    fireEvent.click(bypassBtn)
+    fireEvent.click(screen.getByRole('button', { name: /bypass level check/i }))
     expect(handleToggle).toHaveBeenCalledTimes(1)
   })
 })
