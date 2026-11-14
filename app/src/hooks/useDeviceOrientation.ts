@@ -1,92 +1,75 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
-export interface DeviceOrientationState {
-  isLevel: boolean
-  beta: number | null
-  gamma: number | null
-  alpha: number | null
-  pitchError: number
-  rollError: number
-  supported: boolean
-  permissionState: 'prompt' | 'granted' | 'denied'
-  requestPermission: () => Promise<void>
+// The camera must point within this many degrees of horizontal
+export const LEVEL_TOLERANCE_DEG = 5
+
+type SensorStatus = 'unsupported' | 'needs-permission' | 'denied' | 'listening'
+
+// iOS 13+ exposes a static requestPermission() that must be called from a tap
+type PermissionApi = { requestPermission?: () => Promise<'granted' | 'denied'> }
+
+function getPermissionApi(): PermissionApi | null {
+  if (typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) return null
+  return (window.DeviceOrientationEvent as unknown as PermissionApi | undefined) ?? null
 }
 
-// Tolerance in degrees for perpendicular ground alignment
-const TOLERANCE_DEG = 5
+function initialStatus(): SensorStatus {
+  const api = getPermissionApi()
+  if (!api) return 'unsupported'
+  return typeof api.requestPermission === 'function' ? 'needs-permission' : 'listening'
+}
 
-export function useDeviceOrientation(): DeviceOrientationState {
-  const supported = typeof window !== 'undefined' && 'DeviceOrientationEvent' in window
+/**
+ * Angle of the camera axis above (+) or below (-) the horizon, in degrees.
+ * 0 = phone held upright and the camera looking straight ahead, in portrait
+ * or landscape. Computed from the vertical component of the screen normal,
+ * which is cos(beta) * cos(gamma); the back camera looks the opposite way.
+ */
+export function calcPitch(beta: number, gamma: number): number {
+  const rad = Math.PI / 180
+  const up = -Math.cos(beta * rad) * Math.cos(gamma * rad)
+  return Math.asin(Math.max(-1, Math.min(1, up))) / rad
+}
 
-  const [beta, setBeta] = useState<number | null>(null)
-  const [gamma, setGamma] = useState<number | null>(null)
-  const [alpha, setAlpha] = useState<number | null>(null)
-  const [permissionState, setPermissionState] = useState<'prompt' | 'granted' | 'denied'>(() => {
-    if (typeof window === 'undefined') return 'prompt'
-    const DeviceOrientation = window.DeviceOrientationEvent as unknown as {
-      requestPermission?: () => Promise<'granted' | 'denied'>
-    }
-    return typeof DeviceOrientation?.requestPermission === 'function' ? 'prompt' : 'granted'
-  })
-
-  const handleOrientation = useCallback((event: DeviceOrientationEvent) => {
-    if (event.beta === null && event.gamma === null) return
-    setBeta(event.beta)
-    setGamma(event.gamma)
-    setAlpha(event.alpha)
-  }, [])
-
-  const requestPermission = useCallback(async () => {
-    const DeviceOrientation = window.DeviceOrientationEvent as unknown as {
-      requestPermission?: () => Promise<'granted' | 'denied'>
-    }
-
-    if (typeof DeviceOrientation?.requestPermission === 'function') {
-      try {
-        const response = await DeviceOrientation.requestPermission()
-        setPermissionState(response)
-        if (response === 'granted') {
-          window.addEventListener('deviceorientation', handleOrientation)
-        }
-      } catch {
-        setPermissionState('denied')
-      }
-    } else {
-      setPermissionState('granted')
-    }
-  }, [handleOrientation])
+export function useDeviceOrientation(toleranceDeg = LEVEL_TOLERANCE_DEG) {
+  const [status, setStatus] = useState<SensorStatus>(initialStatus)
+  const [pitch, setPitch] = useState<number | null>(null)
 
   useEffect(() => {
-    if (!supported) return
-    window.addEventListener('deviceorientation', handleOrientation)
-    return () => {
-      window.removeEventListener('deviceorientation', handleOrientation)
+    if (status !== 'listening') return
+
+    function onOrientation(e: DeviceOrientationEvent) {
+      // Desktop browsers fire one event with null angles
+      if (typeof e.beta !== 'number' || typeof e.gamma !== 'number') {
+        setPitch(null)
+        return
+      }
+      // Round to 0.5° so sensor noise doesn't re-render 60 times a second.
+      // "|| 0" turns -0 into 0.
+      setPitch(Math.round(calcPitch(e.beta, e.gamma) * 2) / 2 || 0)
     }
-  }, [supported, handleOrientation])
 
-  // Phone held vertically perpendicular to ground:
-  // beta is ~90 deg (pitch), gamma is ~0 deg (roll)
-  const pitchTarget = 90
-  const rollTarget = 0
+    window.addEventListener('deviceorientation', onOrientation)
+    return () => window.removeEventListener('deviceorientation', onOrientation)
+  }, [status])
 
-  const currentBeta = beta ?? 90
-  const currentGamma = gamma ?? 0
+  const requestPermission = useCallback(async () => {
+    const api = getPermissionApi()
+    if (typeof api?.requestPermission !== 'function') return
+    try {
+      setStatus((await api.requestPermission()) === 'granted' ? 'listening' : 'denied')
+    } catch {
+      setStatus('denied')
+    }
+  }, [])
 
-  const pitchError = Math.abs(currentBeta - pitchTarget)
-  const rollError = Math.abs(currentGamma - rollTarget)
-
-  // Level if within tolerance or if no orientation sensor is providing data
-  const isLevel = (beta === null && gamma === null) || (pitchError <= TOLERANCE_DEG && rollError <= TOLERANCE_DEG)
+  const tilt = pitch === null ? null : Math.abs(pitch)
 
   return {
-    isLevel,
-    beta,
-    gamma,
-    alpha,
-    pitchError,
-    rollError,
-    supported,
-    permissionState,
+    status,
+    pitch, // signed: > 0 camera aimed up, < 0 aimed down
+    tilt, // always >= 0, degrees away from level
+    isLevel: tilt !== null && tilt <= toleranceDeg,
     requestPermission,
   }
 }
