@@ -89,3 +89,31 @@ test('authorizeRoles rejects a logged-in user with a disallowed role', () => {
   assert.equal(state.statusCode, 403);
   assert.equal(continued, false);
 });
+
+test('authenticateToken rejects x-demo-mode and demo/guest tokens when DEMO_MODE is disabled', () => {
+  const orig = process.env.DEMO_MODE;
+  process.env.DEMO_MODE = 'false';
+  try {
+    for (const authHeader of [undefined, 'Bearer demo', 'Bearer guest']) {
+      const { response, state } = responseRecorder();
+      let continued = false;
+      const req = {
+        header: (name) => {
+          const lower = name.toLowerCase();
+          if (lower === 'x-demo-mode') return 'true';
+          if (lower === 'authorization') return authHeader;
+          return undefined;
+        },
+      };
+      authenticateToken(req, response, () => { continued = true; });
+      assert.equal(continued, false);
+      assert.equal(state.statusCode, 401);
+    }
+  } finally {
+    if (orig !== undefined) {
+      process.env.DEMO_MODE = orig;
+    } else {
+      delete process.env.DEMO_MODE;
+    }
+  }
+});

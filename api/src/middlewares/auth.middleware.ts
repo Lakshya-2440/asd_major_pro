@@ -51,7 +51,7 @@ export function authenticateToken(req: Request, res: Response, next: NextFunctio
   const [scheme, token, ...extra] = authHeader.trim().split(/\s+/);
 
   const fallbackToGuest = (): boolean => {
-    if (isDemoMode() || req.header('x-demo-mode') === 'true' || token === 'demo' || token === 'guest') {
+    if (isDemoMode()) {
       req.user = { ...DEFAULT_GUEST_USER };
       next();
       return true;
@@ -65,7 +65,7 @@ export function authenticateToken(req: Request, res: Response, next: NextFunctio
     return;
   }
 
-  if (token === 'demo' || token === 'guest') {
+  if (isDemoMode() && (token === 'demo' || token === 'guest')) {
     req.user = { ...DEFAULT_GUEST_USER };
     next();
     return;
